@@ -104,38 +104,42 @@ class TelegramErrorInterceptor extends Interceptor {
   /// The message is formatted using Slack's block format for better readability.
   /// Requires the `slackWebhookUrl` to be set.
   Future<void> sendErrorToSlack(
-      String method, String statusCode, String url, String device, String requestData, String responseData) async {
+      String method, String statusCode, String url, String device, String requestData, String responseData,
+      {bool skipResponseData = false}) async {
     if (slackWebhookUrl == null) return;
 
     final dio = Dio();
-    final slackMessage = {
-      "blocks": [
-        {
-          "type": "section",
-          "text": {"type": "mrkdwn", "text": "*#️⃣ TAGS:* `${method.toUpperCase()}, STATUSCODE_$statusCode`"}
-        },
-        {
-          "type": "section",
-          "text": {"type": "mrkdwn", "text": ":red_circle: *Bad Response Detected*"}
-        },
-        {
-          "type": "section",
-          "text": {"type": "mrkdwn", "text": ":iphone: *Device:* $device"}
-        },
-        {
-          "type": "section",
-          "text": {"type": "mrkdwn", "text": ":globe_with_meridians: *URL:* <$url|$url>"}
-        },
-        {
-          "type": "section",
-          "text": {"type": "mrkdwn", "text": ":pencil: *Request Data:* ```$requestData```"}
-        },
-        {
-          "type": "section",
-          "text": {"type": "mrkdwn", "text": ":page_facing_up: *Response Data:* ```$responseData```"}
-        }
-      ]
-    };
+    final blocks = [
+      {
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": "*#️⃣ TAGS:* `${method.toUpperCase()}, STATUSCODE_$statusCode`"}
+      },
+      {
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": ":red_circle: *Bad Response Detected*"}
+      },
+      {
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": ":iphone: *Device:* $device"}
+      },
+      {
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": ":globe_with_meridians: *URL:* <$url|$url>"}
+      },
+      {
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": ":pencil: *Request Data:* ```$requestData```"}
+      },
+    ];
+
+    if (!skipResponseData) {
+      blocks.add({
+        "type": "section",
+        "text": {"type": "mrkdwn", "text": ":page_facing_up: *Response Data:* ```$responseData```"}
+      });
+    }
+
+    final slackMessage = {"blocks": blocks};
 
     try {
       await dio.post(
@@ -155,27 +159,32 @@ class TelegramErrorInterceptor extends Interceptor {
   /// await sendErrorToBoth("Critical failure!");
   /// ```
   Future<void> sendErrorToBoth(
-    String method,
-    String statusCode,
-    String url,
-    String device,
-    String requestData,
-    String responseData,
-  ) async {
-    final errorMessage = formatTelegramMessage(method, statusCode, url, device, requestData, responseData);
+      String method, String statusCode, String url, String device, String requestData, String responseData,
+      {bool skipResponseData = false}) async {
+    final errorMessage = formatTelegramMessage(method, statusCode, url, device, requestData, responseData,
+        skipResponseData: skipResponseData);
     await sendErrorToTelegram(errorMessage);
-    await sendErrorToSlack(method, statusCode, url, device, requestData, responseData);
+    await sendErrorToSlack(method, statusCode, url, device, requestData, responseData,
+        skipResponseData: skipResponseData);
+  }
+
+  /// Checks if the given text is HTML content.
+  bool isHtmlContent(String text) {
+    if (text.isEmpty) return false;
+    final htmlPattern = RegExp(r'<[^>]+>', caseSensitive: false);
+    return htmlPattern.hasMatch(text) &&
+        (text.trim().startsWith('<!DOCTYPE') ||
+            text.trim().startsWith('<html') ||
+            text.trim().contains('<body') ||
+            text.trim().contains('<head'));
   }
 
   /// Formats the error message for Telegram.
   String formatTelegramMessage(
-    String method,
-    String statusCode,
-    String url,
-    String device,
-    String requestData,
-    String responseData,
-  ) {
+      String method, String statusCode, String url, String device, String requestData, String responseData,
+      {bool skipResponseData = false}) {
+    final responseDataSection = skipResponseData ? '' : "📄 \\*Response Data:\\* ${escapeMarkdown(responseData)}";
+
     return ""
         "\\#️⃣TAGS: ${escapeMarkdown('#$method, #STATUSCODE_$statusCode')}\n\n"
         "🔴 \\*Bad Response Detected\\*\n\n"
@@ -183,7 +192,7 @@ class TelegramErrorInterceptor extends Interceptor {
         "🌐 \\*URL:\\* `${escapeMarkdown(url)}`\n\n"
         "${includeHeaders ? "📥 \\*Request Headers:\\*\\n${escapeMarkdown(requestData)}\n\n" : ''}"
         "📝 \\*Request Data:\\* ${escapeMarkdown(requestData)}\n\n"
-        "📄 \\*Response Data:\\* ${escapeMarkdown(responseData)}"
+        "$responseDataSection"
         "";
   }
 
@@ -217,8 +226,13 @@ class TelegramErrorInterceptor extends Interceptor {
       }
       requestData = '$requestData\nHEADER:\n$requestHeaders';
 
+      // Check if status code is 400 or 404 and response is HTML
+      final statusCodeInt = response.statusCode ?? 0;
+      final shouldSkipResponseData = (statusCodeInt == 400 || statusCodeInt == 404) && isHtmlContent(responseData);
+
       // Send error details to Telegram and Slack
-      await sendErrorToBoth(method, statusCode, url, device, requestData, responseData);
+      await sendErrorToBoth(method, statusCode, url, device, requestData, responseData,
+          skipResponseData: shouldSkipResponseData);
     }
 
     // Call the next handler in the chain
@@ -258,10 +272,14 @@ class TelegramErrorInterceptor extends Interceptor {
       responseData = '⏱ Timeout error: ${err.message ?? 'Unknown timeout'}';
     }
 
-    // 🔍 Response null bo‘lsa
+    // 🔍 Response null bo'lsa
     else if (err.response == null) {
       responseData = '❌ Unknown Dio error: ${err.message ?? 'No response'}';
     }
+
+    // Check if status code is 400 or 404 and response is HTML
+    final statusCodeInt = err.response?.statusCode ?? 0;
+    final shouldSkipResponseData = (statusCodeInt == 400 || statusCodeInt == 404) && isHtmlContent(responseData);
 
     // 🔍 Log serverga yuborish
     await sendErrorToBoth(
@@ -271,6 +289,7 @@ class TelegramErrorInterceptor extends Interceptor {
       device,
       requestData,
       responseData,
+      skipResponseData: shouldSkipResponseData,
     );
 
     handler.next(err);
