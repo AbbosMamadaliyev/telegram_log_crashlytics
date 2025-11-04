@@ -178,12 +178,12 @@ class TelegramErrorInterceptor extends Interceptor {
   ) {
     return ""
         "\\#️⃣TAGS: ${escapeMarkdown('#$method, #STATUSCODE_$statusCode')}\n\n"
-        "🔴 *Bad Response Detected*\n\n"
-        "📱 *Device:* ${escapeMarkdown(device)}\n\n"
-        "🌐 *URL:* `${escapeMarkdown(url)}`\n\n"
-        "${includeHeaders ? "📥 *Request Headers:*\n${escapeMarkdown(requestData)}\n\n" : ''}"
-        "📝 *Request Data:* ${escapeMarkdown(requestData)}\n\n"
-        "📄 *Response Data:* ${escapeMarkdown(responseData)}"
+        "🔴 \\*Bad Response Detected\\*\n\n"
+        "📱 \\*Device:\\* ${escapeMarkdown(device)}\n\n"
+        "🌐 \\*URL:\\* `${escapeMarkdown(url)}`\n\n"
+        "${includeHeaders ? "📥 \\*Request Headers:\\*\\n${escapeMarkdown(requestData)}\n\n" : ''}"
+        "📝 \\*Request Data:\\* ${escapeMarkdown(requestData)}\n\n"
+        "📄 \\*Response Data:\\* ${escapeMarkdown(responseData)}"
         "";
   }
 
@@ -290,6 +290,7 @@ class TelegramErrorInterceptor extends Interceptor {
       '~': '\\~',
       '`': '\\`',
       '>': '\\>',
+      '<': '\\<',
       '#': '\\#',
       '+': '\\+',
       '-': '\\-',
