@@ -200,7 +200,7 @@ class TelegramErrorInterceptor extends Interceptor {
         (response.statusCode ?? 0) >= 300 && !ignoreStatusCodes.contains(response.statusCode)) {
       // Extract HTTP method, URL, status code, and other response details
       String method = response.requestOptions.method;
-      String url = response.requestOptions.uri.toString();
+      String url = response.requestOptions.path.toString();
       String statusCode = response.statusCode?.toString() ?? 'NULL';
       String requestData = response.requestOptions.data?.toString() ?? 'No request data';
       String responseData = response.data?.toString() ?? 'ERROR: ${response.statusMessage}';
@@ -231,7 +231,7 @@ class TelegramErrorInterceptor extends Interceptor {
   @override
   Future<void> onError(DioException err, ErrorInterceptorHandler handler) async {
     String method = err.requestOptions.method;
-    String url = err.requestOptions.uri.toString();
+    String url = err.requestOptions.path.toString();
     String statusCode = err.response?.statusCode?.toString() ?? 'NULL';
     String requestData = err.requestOptions.data?.toString() ?? 'No request data';
     String responseData =
@@ -240,8 +240,7 @@ class TelegramErrorInterceptor extends Interceptor {
     String device = await getDevice();
 
     // 🔍 SSL / sertifikat bilan bog‘liq xatolarni aniqlash
-    if (err.error is HandshakeException ||
-        (err.message?.contains('CERTIFICATE_VERIFY_FAILED') ?? false)) {
+    if (err.error is HandshakeException || (err.message?.contains('CERTIFICATE_VERIFY_FAILED') ?? false)) {
       responseData = 'SSL / Certificate error: ${err.message ?? err.error.toString()}';
       log('🔒 SSL error detected: ${err.message}');
     }
